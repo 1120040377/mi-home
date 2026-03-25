@@ -168,10 +168,16 @@ export function DeviceDetail({ deviceId, onClose }: Props) {
           className="w-full flex items-center gap-2 p-3 text-sm font-medium hover:bg-[var(--color-surface-hover)] transition-colors text-left min-h-[44px]"
         >
           {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-          <span className="flex-1 min-w-0 truncate">{service.description}</span>
+          <span className="flex-1 min-w-0 truncate">
+            {service.description}
+            {service.description_en && service.description !== service.description_en && (
+              <span className="text-[var(--color-text-secondary)] font-normal text-xs ml-1.5">
+                {service.description_en}
+              </span>
+            )}
+          </span>
           <span className="text-xs text-[var(--color-text-secondary)] font-normal shrink-0">
             SID: {service.iid}
-            {isDeviceInfo && ' (设备信息)'}
           </span>
         </button>
 

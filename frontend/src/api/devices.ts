@@ -50,11 +50,13 @@ export interface MiotValueRange {
 export interface MiotEnumValue {
   value: number
   description: string
+  description_en?: string
 }
 
 export interface MiotProperty {
   iid: number
   description: string
+  description_en?: string
   format: string
   access: string[]
   value_range?: MiotValueRange
@@ -65,6 +67,7 @@ export interface MiotProperty {
 export interface MiotAction {
   iid: number
   description: string
+  description_en?: string
   in_params: unknown[]
   out_params: unknown[]
 }
@@ -73,6 +76,7 @@ export interface MiotService {
   iid: number
   type: string
   description: string
+  description_en?: string
   properties: MiotProperty[]
   actions: MiotAction[]
 }
@@ -80,6 +84,7 @@ export interface MiotService {
 export interface DeviceSpec {
   type: string
   description: string
+  description_en?: string
   services: MiotService[]
 }
 

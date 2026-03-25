@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.config import settings
 from app.db.repository import SpecRepository
 from app.models.db import MiotSpecCache
+from app.core.miot_i18n import translate, translate_unit
 from app.models.miot import (
     DeviceSpec,
     MiotAction,
@@ -166,7 +167,11 @@ class SpecManager:
             return None
 
     def _parse_spec(self, raw: dict) -> DeviceSpec:
-        """Parse raw spec JSON into a DeviceSpec domain model."""
+        """Parse raw spec JSON into a DeviceSpec domain model.
+
+        Applies Chinese translations to all description fields while
+        preserving the original English in description_en.
+        """
         services = []
         for svc_raw in raw.get("services", []):
             properties = []
@@ -184,47 +189,56 @@ class SpecManager:
                     value_list = [
                         MiotEnumValue(
                             value=item.get("value", 0),
-                            description=item.get("description", ""),
+                            description=translate(item.get("description", "")),
+                            description_en=item.get("description", ""),
                         )
                         for item in vl
                     ]
 
+                prop_desc = prop_raw.get("description", "")
                 properties.append(
                     MiotProperty(
                         iid=prop_raw.get("iid", 0),
-                        description=prop_raw.get("description", ""),
+                        description=translate(prop_desc),
+                        description_en=prop_desc,
                         format=prop_raw.get("format", ""),
                         access=prop_raw.get("access", []),
                         value_range=value_range,
                         value_list=value_list,
-                        unit=prop_raw.get("unit", ""),
+                        unit=translate_unit(prop_raw.get("unit", "")),
                     )
                 )
 
             actions = []
             for act_raw in svc_raw.get("actions", []):
+                act_desc = act_raw.get("description", "")
                 actions.append(
                     MiotAction(
                         iid=act_raw.get("iid", 0),
-                        description=act_raw.get("description", ""),
+                        description=translate(act_desc),
+                        description_en=act_desc,
                         in_params=act_raw.get("in", []),
                         out_params=act_raw.get("out", []),
                     )
                 )
 
+            svc_desc = svc_raw.get("description", "")
             services.append(
                 MiotService(
                     iid=svc_raw.get("iid", 0),
                     type=svc_raw.get("type", ""),
-                    description=svc_raw.get("description", ""),
+                    description=translate(svc_desc),
+                    description_en=svc_desc,
                     properties=properties,
                     actions=actions,
                 )
             )
 
+        dev_desc = raw.get("description", "")
         return DeviceSpec(
             type=raw.get("type", ""),
-            description=raw.get("description", ""),
+            description=translate(dev_desc),
+            description_en=dev_desc,
             services=services,
         )
 

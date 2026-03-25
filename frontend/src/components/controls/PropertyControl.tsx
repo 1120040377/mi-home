@@ -11,9 +11,20 @@ interface Props {
   disabled?: boolean
 }
 
+function PropLabel({ property }: { property: MiotProperty }) {
+  const hasEn = property.description_en && property.description !== property.description_en
+  return (
+    <span className="text-xs text-[var(--color-text-secondary)]">
+      {property.description}
+      {hasEn && (
+        <span className="opacity-50 ml-1">{property.description_en}</span>
+      )}
+    </span>
+  )
+}
+
 export function PropertyControl({ property, value, onChange, disabled }: Props) {
   const isReadOnly = !property.access.includes('write')
-  const label = property.description
 
   const unitSuffix = property.unit && property.unit !== 'none' ? (
     <span className="text-xs text-[var(--color-text-secondary)] ml-1">{property.unit}</span>
@@ -25,7 +36,7 @@ export function PropertyControl({ property, value, onChange, disabled }: Props) 
       <div className="flex flex-col gap-1.5 bg-[var(--color-surface-hover)]/50 rounded-lg p-3">
         <div className="flex items-center gap-1.5">
           <Lock size={12} className="text-[var(--color-text-secondary)] shrink-0" />
-          <span className="text-xs text-[var(--color-text-secondary)]">{label}</span>
+          <PropLabel property={property} />
         </div>
         <span className="text-sm">
           {value === undefined || value === null ? '--' : String(value)}
@@ -38,12 +49,14 @@ export function PropertyControl({ property, value, onChange, disabled }: Props) 
   // Boolean toggle
   if (property.format === 'bool') {
     return (
-      <BooleanToggle
-        value={Boolean(value)}
-        onChange={onChange}
-        label={label}
-        disabled={disabled}
-      />
+      <div className="flex flex-col gap-1.5">
+        <PropLabel property={property} />
+        <BooleanToggle
+          value={Boolean(value)}
+          onChange={onChange}
+          disabled={disabled}
+        />
+      </div>
     )
   }
 
@@ -51,11 +64,11 @@ export function PropertyControl({ property, value, onChange, disabled }: Props) 
   if (property.value_list && property.value_list.length > 0) {
     return (
       <div className="flex flex-col gap-1.5">
+        <PropLabel property={property} />
         <EnumSelect
           value={Number(value) || 0}
           onChange={onChange}
           options={property.value_list}
-          label={label}
           disabled={disabled}
         />
         {unitSuffix && <div className="text-right">{unitSuffix}</div>}
@@ -71,23 +84,30 @@ export function PropertyControl({ property, value, onChange, disabled }: Props) 
     property.value_range
   ) {
     return (
-      <RangeSlider
-        value={Number(value) || property.value_range.min}
-        onChange={onChange}
-        min={property.value_range.min}
-        max={property.value_range.max}
-        step={property.value_range.step}
-        label={label}
-        unit={property.unit}
-        disabled={disabled}
-      />
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between">
+          <PropLabel property={property} />
+          <span className="text-sm font-mono tabular-nums">
+            {Number(value) || property.value_range.min}
+            {property.unit && <span className="text-xs text-[var(--color-text-secondary)] ml-0.5">{property.unit}</span>}
+          </span>
+        </div>
+        <RangeSlider
+          value={Number(value) || property.value_range.min}
+          onChange={onChange}
+          min={property.value_range.min}
+          max={property.value_range.max}
+          step={property.value_range.step}
+          disabled={disabled}
+        />
+      </div>
     )
   }
 
   // Fallback: text display with value
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs text-[var(--color-text-secondary)]">{label}</span>
+      <PropLabel property={property} />
       <span className="text-sm py-2">
         {value === undefined || value === null ? '--' : String(value)}
         {unitSuffix}
