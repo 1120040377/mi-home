@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { Search, Loader2, Radio, AlertTriangle, PlusCircle, Cloud } from 'lucide-react'
-import { discoveryApi } from '../api/devices'
+import { useState, useEffect, useCallback } from 'react'
+import { Search, Loader2, Radio, AlertTriangle, PlusCircle, Cloud, LogOut, LogIn } from 'lucide-react'
+import { discoveryApi, cloudApi } from '../api/devices'
 import { useAddDevice } from '../hooks/useDevices'
 import { AddDeviceDialog } from '../components/devices/AddDeviceDialog'
 import { CloudLoginDialog } from '../components/discovery/CloudLoginDialog'
@@ -12,8 +12,6 @@ interface DiscoveredDevice {
   token: string | null
 }
 
-type CloudStatus = 'hidden' | 'visible'
-
 export function DiscoveryPage() {
   const [scanning, setScanning] = useState(false)
   const [devices, setDevices] = useState<DiscoveredDevice[]>([])
@@ -21,7 +19,25 @@ export function DiscoveryPage() {
   const addDevice = useAddDevice()
   const [showManualAdd, setShowManualAdd] = useState(false)
   const [showCloudLogin, setShowCloudLogin] = useState(false)
-  const [cloudStatus, setCloudStatus] = useState<CloudStatus>('hidden')
+  const [showCloudDevices, setShowCloudDevices] = useState(false)
+  const [cloudLoggedIn, setCloudLoggedIn] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
+
+  // Check cloud login status on mount and after login/logout
+  const checkCloudStatus = useCallback(async () => {
+    try {
+      const result = await cloudApi.getStatus()
+      if (result.success && result.data) {
+        setCloudLoggedIn((result.data as { logged_in: boolean }).logged_in)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
+    checkCloudStatus()
+  }, [checkCloudStatus])
 
   const handleScan = async () => {
     setScanning(true)
@@ -42,15 +58,21 @@ export function DiscoveryPage() {
 
   const handleCloudLoginSuccess = () => {
     setShowCloudLogin(false)
-    setCloudStatus('visible')
+    setCloudLoggedIn(true)
+    setShowCloudDevices(true)
   }
 
-  const handleShowCloud = () => {
-    setCloudStatus('visible')
-  }
-
-  const handleCloudDone = () => {
-    setCloudStatus('hidden')
+  const handleCloudLogout = async () => {
+    setLoggingOut(true)
+    try {
+      await cloudApi.logout()
+      setCloudLoggedIn(false)
+      setShowCloudDevices(false)
+    } catch {
+      // ignore
+    } finally {
+      setLoggingOut(false)
+    }
   }
 
   return (
@@ -65,15 +87,37 @@ export function DiscoveryPage() {
             <PlusCircle size={16} />
             <span className="hidden sm:inline">手动添加</span>
           </button>
-          {cloudStatus === 'hidden' && (
+
+          {/* Cloud buttons */}
+          {!showCloudDevices && (
             <button
-              onClick={handleShowCloud}
+              onClick={() => setShowCloudDevices(true)}
               className="flex items-center gap-2 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm font-medium transition-colors"
             >
               <Cloud size={16} />
               <span className="hidden sm:inline">云端设备</span>
             </button>
           )}
+
+          {cloudLoggedIn ? (
+            <button
+              onClick={handleCloudLogout}
+              disabled={loggingOut}
+              className="flex items-center gap-2 border border-[var(--color-danger)]/30 hover:bg-[var(--color-danger)]/10 text-[var(--color-danger)] rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50"
+            >
+              <LogOut size={16} />
+              <span className="hidden sm:inline">{loggingOut ? '退出中...' : '退出登录'}</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setShowCloudLogin(true)}
+              className="flex items-center gap-2 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text)] rounded-lg px-3 py-2 text-sm font-medium transition-colors"
+            >
+              <LogIn size={16} />
+              <span className="hidden sm:inline">云端登录</span>
+            </button>
+          )}
+
           <button
             onClick={handleScan}
             disabled={scanning}
@@ -85,6 +129,14 @@ export function DiscoveryPage() {
         </div>
       </div>
 
+      {/* Cloud login status indicator */}
+      {cloudLoggedIn && (
+        <div className="flex items-center gap-2 mb-4 text-xs text-[var(--color-success)]">
+          <span className="w-2 h-2 rounded-full bg-[var(--color-success)]" />
+          小米云端已登录
+        </div>
+      )}
+
       {error && (
         <div className="bg-[var(--color-danger)]/10 border border-[var(--color-danger)] text-[var(--color-danger)] rounded-lg p-3 text-sm mb-4">
           {error}
@@ -92,14 +144,14 @@ export function DiscoveryPage() {
       )}
 
       {/* Cloud device list section */}
-      {cloudStatus === 'visible' && (
+      {showCloudDevices && (
         <div className="mb-6">
-          <CloudDeviceList onDone={handleCloudDone} />
+          <CloudDeviceList onDone={() => setShowCloudDevices(false)} />
         </div>
       )}
 
       {/* LAN section header (show when cloud is also visible) */}
-      {cloudStatus === 'visible' && (
+      {showCloudDevices && (
         <div className="border-t border-[var(--color-border)] pt-4 mb-4">
           <h2 className="text-sm font-medium text-[var(--color-text-secondary)]">局域网设备</h2>
         </div>
@@ -167,7 +219,7 @@ export function DiscoveryPage() {
       )}
 
       {/* Empty state */}
-      {!scanning && devices.length === 0 && cloudStatus === 'hidden' && (
+      {!scanning && devices.length === 0 && !showCloudDevices && (
         <p className="text-[var(--color-text-secondary)] text-center py-12">
           点击"扫描局域网"发现附近的米家设备，"云端登录"从小米云端导入，或"手动添加"直接输入 IP 与 Token
         </p>

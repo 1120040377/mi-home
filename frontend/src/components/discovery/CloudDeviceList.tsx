@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Loader2, LogOut, Download, CheckSquare, Square, Wifi, WifiOff } from 'lucide-react'
+import { Loader2, LogOut, Download, CheckSquare, Square, Wifi, WifiOff, AlertTriangle, Filter } from 'lucide-react'
 import { cloudApi, type CloudDevice } from '../../api/devices'
 
 interface Props {
@@ -37,23 +37,26 @@ export function CloudDeviceList({ onDone }: Props) {
     }
   }
 
+  // Importable = has IP and has valid token
+  const isImportable = (d: CloudDevice) =>
+    Boolean(d.ip) && Boolean(d.token) && d.token !== '00000000000000000000000000000000'
+
+  const importableDevices = devices.filter(isImportable)
+
   const toggleSelect = (did: string) => {
     setSelected((prev) => {
       const next = new Set(prev)
-      if (next.has(did)) {
-        next.delete(did)
-      } else {
-        next.add(did)
-      }
+      if (next.has(did)) next.delete(did)
+      else next.add(did)
       return next
     })
   }
 
-  const toggleSelectAll = () => {
-    if (selected.size === devices.length) {
+  const selectAllImportable = () => {
+    if (selected.size === importableDevices.length) {
       setSelected(new Set())
     } else {
-      setSelected(new Set(devices.map((d) => d.did)))
+      setSelected(new Set(importableDevices.map((d) => d.did)))
     }
   }
 
@@ -64,9 +67,14 @@ export function CloudDeviceList({ onDone }: Props) {
     try {
       const result = await cloudApi.importDevices(Array.from(selected))
       if (result.success) {
-        setImportResult(`成功导入 ${selected.size} 台设备`)
+        const data = result.data as { imported: number; skipped?: { did: string; reason: string }[] }
+        const skipped = data?.skipped?.length || 0
+        setImportResult(
+          skipped > 0
+            ? `成功导入 ${data.imported} 台，跳过 ${skipped} 台（无IP/Token）`
+            : `成功导入 ${data.imported} 台设备`
+        )
         setSelected(new Set())
-        onDone()
       } else {
         setImportResult(result.error || '导入失败')
       }
@@ -82,7 +90,7 @@ export function CloudDeviceList({ onDone }: Props) {
     try {
       await cloudApi.logout()
     } catch {
-      // ignore logout errors
+      // ignore
     } finally {
       setLoggingOut(false)
       onDone()
@@ -105,10 +113,7 @@ export function CloudDeviceList({ onDone }: Props) {
           {error}
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={fetchDevices}
-            className="text-sm text-[var(--color-primary)] hover:underline"
-          >
+          <button onClick={fetchDevices} className="text-sm text-[var(--color-primary)] hover:underline">
             重试
           </button>
           <button
@@ -116,7 +121,7 @@ export function CloudDeviceList({ onDone }: Props) {
             disabled={loggingOut}
             className="text-sm text-[var(--color-text-secondary)] hover:underline disabled:opacity-50"
           >
-            登出
+            关闭
           </button>
         </div>
       </div>
@@ -128,21 +133,19 @@ export function CloudDeviceList({ onDone }: Props) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <p className="text-sm text-[var(--color-text-secondary)]">
-          云端设备 ({devices.length})
+          云端设备 ({devices.length}) · 可导入 {importableDevices.length}
         </p>
-        {devices.length > 0 && (
-          <button
-            onClick={toggleSelectAll}
-            className="flex items-center gap-1 text-sm text-[var(--color-primary)] hover:underline"
-          >
-            {selected.size === devices.length ? (
-              <CheckSquare size={14} />
-            ) : (
-              <Square size={14} />
-            )}
-            全选
-          </button>
-        )}
+        <div className="flex gap-3">
+          {importableDevices.length > 0 && (
+            <button
+              onClick={selectAllImportable}
+              className="flex items-center gap-1 text-sm text-[var(--color-primary)] hover:underline"
+            >
+              <Filter size={14} />
+              {selected.size === importableDevices.length ? '取消全选' : '全选可导入'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Device list */}
@@ -151,44 +154,75 @@ export function CloudDeviceList({ onDone }: Props) {
           云端没有找到设备
         </p>
       ) : (
-        <div className="flex flex-col gap-2">
-          {devices.map((d) => (
-            <div
-              key={d.did}
-              onClick={() => toggleSelect(d.did)}
-              className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-4 flex items-center gap-3 cursor-pointer hover:bg-[var(--color-surface-hover)] transition-colors"
-            >
-              <div className="flex-shrink-0 text-[var(--color-primary)]">
-                {selected.has(d.did) ? (
-                  <CheckSquare size={18} />
-                ) : (
-                  <Square size={18} className="text-[var(--color-text-secondary)]" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-sm truncate">{d.name}</p>
-                <p className="text-xs text-[var(--color-text-secondary)] font-mono truncate">
-                  {d.model}
-                </p>
-                <div className="flex items-center gap-3 mt-1">
-                  <span className="text-xs text-[var(--color-text-secondary)]">{d.ip}</span>
-                  <span className="flex items-center gap-1 text-xs">
-                    {d.is_online ? (
-                      <>
-                        <Wifi size={12} className="text-[var(--color-success)]" />
-                        <span className="text-[var(--color-success)]">在线</span>
-                      </>
+        <div className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
+          {devices.map((d) => {
+            const canImport = isImportable(d)
+            return (
+              <div
+                key={d.did}
+                onClick={() => canImport && toggleSelect(d.did)}
+                className={`bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-3 flex items-center gap-3 transition-colors ${
+                  canImport
+                    ? 'cursor-pointer hover:bg-[var(--color-surface-hover)]'
+                    : 'opacity-60 cursor-not-allowed'
+                }`}
+              >
+                <div className="flex-shrink-0">
+                  {canImport ? (
+                    selected.has(d.did) ? (
+                      <CheckSquare size={18} className="text-[var(--color-primary)]" />
                     ) : (
-                      <>
-                        <WifiOff size={12} className="text-[var(--color-text-secondary)]" />
-                        <span className="text-[var(--color-text-secondary)]">离线</span>
-                      </>
+                      <Square size={18} className="text-[var(--color-text-secondary)]" />
+                    )
+                  ) : (
+                    <Square size={18} className="text-[var(--color-text-secondary)] opacity-30" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="font-medium text-sm truncate">{d.name}</p>
+                    {/* Status badges */}
+                    {!d.ip && (
+                      <span className="flex-shrink-0 text-[10px] bg-[var(--color-warning)]/20 text-[var(--color-warning)] px-1.5 py-0.5 rounded">
+                        无IP
+                      </span>
                     )}
-                  </span>
+                    {d.ip && d.token && d.token !== '00000000000000000000000000000000' && (
+                      <span className="flex-shrink-0 text-[10px] bg-[var(--color-success)]/20 text-[var(--color-success)] px-1.5 py-0.5 rounded">
+                        可控
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--color-text-secondary)] font-mono truncate">
+                    {d.model}
+                  </p>
+                  <div className="flex items-center gap-3 mt-1">
+                    {d.ip ? (
+                      <span className="text-xs text-[var(--color-text-secondary)]">{d.ip}</span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs text-[var(--color-warning)]">
+                        <AlertTriangle size={10} />
+                        蓝牙/网关子设备
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1 text-xs">
+                      {d.is_online ? (
+                        <>
+                          <Wifi size={12} className="text-[var(--color-success)]" />
+                          <span className="text-[var(--color-success)]">在线</span>
+                        </>
+                      ) : (
+                        <>
+                          <WifiOff size={12} className="text-[var(--color-text-secondary)]" />
+                          <span className="text-[var(--color-text-secondary)]">离线</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -214,16 +248,11 @@ export function CloudDeviceList({ onDone }: Props) {
           {importing ? '导入中...' : `导入选中设备 (${selected.size})`}
         </button>
         <button
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="flex items-center gap-2 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] rounded-lg px-3 py-2 text-sm transition-colors disabled:opacity-50"
+          onClick={onDone}
+          className="flex items-center gap-2 border border-[var(--color-border)] hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] rounded-lg px-3 py-2 text-sm transition-colors"
         >
-          {loggingOut ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <LogOut size={16} />
-          )}
-          <span className="hidden sm:inline">登出</span>
+          <LogOut size={16} />
+          <span className="hidden sm:inline">关闭</span>
         </button>
       </div>
     </div>

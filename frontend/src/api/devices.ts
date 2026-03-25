@@ -139,14 +139,43 @@ export interface CloudDevice {
   ip: string
   token: string
   is_online: boolean
+  mac?: string
+}
+
+export interface MergedCloudDevice {
+  did: string
+  name: string
+  model: string
+  ip: string
+  token: string
+  mac: string
+  lan_found: boolean
+  has_ip: boolean
+  has_token: boolean
 }
 
 export const cloudApi = {
+  // Login status
+  getStatus: () =>
+    apiFetch<CommandResult>('/cloud/status'),
+
+  // QR code login
+  qrStart: () =>
+    apiFetch<CommandResult>('/cloud/qr/start', { method: 'POST' }),
+
+  qrPoll: () =>
+    apiFetch<CommandResult>('/cloud/qr/poll'),
+
+  // Password login
   login: (data: { username: string; password: string; region?: string }) =>
     apiFetch<CommandResult>('/cloud/login', { method: 'POST', body: JSON.stringify(data) }),
 
+  // Devices
   getDevices: () =>
     apiFetch<CommandResult>('/cloud/devices'),
+
+  autoImport: (region: string = 'cn') =>
+    apiFetch<CommandResult>(`/cloud/auto-import?region=${region}`, { method: 'POST' }),
 
   importDevices: (device_ids: string[]) =>
     apiFetch<CommandResult>('/cloud/import', { method: 'POST', body: JSON.stringify({ device_ids }) }),
